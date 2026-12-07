@@ -1,5 +1,5 @@
 // Each popup gets its own port. Only the initial handshake uses window messages.
-export function connectViewerWindow(popup, structure, onClose) {
+export function connectViewerWindow(popup, structure, { onReady, onClose }) {
     const origin = window.location.origin;
     const manager = structure.closest('nightingale-manager');
     let port;
@@ -23,6 +23,10 @@ export function connectViewerWindow(popup, structure, onClose) {
     observer.observe(structure, { attributes: true, attributeFilter: ['highlight'] });
 
     function receive({ data }) {
+        if (data?.type === 'viewer-connected') {
+            onReady();
+            return;
+        }
         if (data?.type === 'closing') {
             onClose();
             return;

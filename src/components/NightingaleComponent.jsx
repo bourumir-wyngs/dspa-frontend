@@ -509,20 +509,31 @@ const NightingaleComponent = ({
     const siteRef = useRef(null);
     const structureRef = useRef(null);
     const [viewerWindow, setViewerWindow] = useState(null);
+    const [popupStatus, setPopupStatus] = useState('idle');
     const viewerConnection = useRef(null);
 
     const undockViewer = () => {
         const popup = window.open('', '_blank', 'popup,width=1000,height=800');
-        // Keep the inline viewer visible if the browser blocks the popup.
-        if (popup) setViewerWindow(popup);
+        setPopupStatus(popup ? 'connecting' : 'blocked');
+        setViewerWindow(popup);
     };
 
     useEffect(() => {
         if (!viewerWindow) return undefined;
 
-        const restoreViewer = () => setViewerWindow(null);
+        const restoreViewer = () => {
+            setPopupStatus('idle');
+            setViewerWindow(null);
+        };
+        if (viewerWindow.closed) {
+            restoreViewer();
+            return undefined;
+        }
         const closePopup = () => viewerWindow.close();
-        const connection = connectViewerWindow(viewerWindow, structureRef.current, restoreViewer);
+        const connection = connectViewerWindow(viewerWindow, structureRef.current, {
+            onReady: () => setPopupStatus('ready'),
+            onClose: restoreViewer,
+        });
         viewerConnection.current = connection;
         window.addEventListener('pagehide', closePopup);
         // Also catch a close before the popup finishes connecting.
@@ -1288,16 +1299,25 @@ const NightingaleComponent = ({
             <nightingale-manager>
                 <div id="tooltip" className="tooltip"></div>
                 {/* Hiding the wrapper keeps Mol* mounted with its loaded model and camera state. */}
-                <div hidden={Boolean(viewerWindow)} style={{ position: 'relative', width: '100%', overflow: 'hidden' }}>
+                <div hidden={popupStatus === 'ready'} style={{ position: 'relative', width: '100%', overflow: 'hidden' }}>
                     <nightingale-structure ref={structureRef} style={{ display: 'block', width: '100%' }} />
                     <button
                         type="button"
                         onClick={undockViewer}
+                        disabled={popupStatus === 'connecting'}
                         aria-label="Undock 3D viewer"
                         style={{ position: 'absolute', top: '1rem', right: '1rem', zIndex: 1 }}
                     >
-                        Undock
+                        {popupStatus === 'connecting' ? 'Connecting…' : 'Undock'}
                     </button>
+                    {popupStatus === 'blocked' && (
+                        <div role="status" style={{
+                            position: 'absolute', top: '3.5rem', right: '1rem', left: 'auto',
+                            maxWidth: 'min(24rem, 90%)', padding: '0.5rem', background: 'white', zIndex: 1,
+                        }}>
+                            Your browser couldn’t open the viewer window. Allow pop-ups for this site, then click Undock again.
+                        </div>
+                    )}
                 </div>
                 <table style={{ width: '100%', tableLayout: 'fixed' }}>
                     <tbody>

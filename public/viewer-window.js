@@ -15,8 +15,12 @@
         port = event.ports[0];
         window.removeEventListener('message', connect);
         port.onmessage = ({ data }) => {
-            if (data.type === 'state') state = data;
             output.textContent = JSON.stringify(data, null, 2);
+            if (data.type === 'state') {
+                // Confirm the first snapshot arrived before the main page hides its viewer.
+                if (!state) port.postMessage({ type: 'viewer-connected' });
+                state = data;
+            }
         };
     }
 

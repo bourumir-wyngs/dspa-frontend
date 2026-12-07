@@ -139,6 +139,48 @@ test('the undocked window exchanges viewer messages and restores the inline view
   await expect(structure).toBeVisible();
 });
 
+test('the undocked viewer stays inline after a blocked click and until a retry connects', async ({ page, context }) => {
+  await login(page);
+  await page.goto('/visualize/P0A9P4');
+  const structure = page.locator('nightingale-structure');
+  const undock = page.getByRole('button', { name: 'Undock 3D viewer' });
+  await expect(structure).toBeVisible();
+  await page.addLocatorHandler(page.locator('#webpack-dev-server-client-overlay'), () => removeWebpackDevOverlay(page));
+  await page.evaluate(() => {
+    const open = window.open;
+    window.open = () => {
+      window.open = open;
+      return null;
+    };
+  });
+  await undock.click();
+  await expect(page.getByRole('status')).toContainText('Allow pop-ups for this site');
+  await expect(structure).toBeVisible();
+
+  // Hold the popup script so the window exists but cannot start its handshake.
+  let releaseScript;
+  const scriptGate = new Promise(resolve => { releaseScript = resolve; });
+  await context.route('**/viewer-window.js', async route => {
+    await scriptGate;
+    await route.continue();
+  });
+  const opened = page.waitForEvent('popup');
+  await undock.click();
+  const popup = await opened;
+  try {
+    await expect(undock).toBeDisabled();
+    await expect(structure).toBeVisible();
+    await expect(page.getByText('Allow pop-ups for this site', { exact: false })).toBeHidden();
+  } finally {
+    releaseScript();
+  }
+  await expect(popup.locator('#message')).toContainText('P0A9P4');
+  await expect(structure).toBeHidden();
+  await popup.close();
+  await expect(structure).toBeVisible();
+  await expect(undock).toBeEnabled();
+});
+
 test('the compiled structure component parses active-site ranges and follows its checkbox', async ({ page }) => {
   // Keep the real custom element and its Lit lifecycle; only external data is mocked.
   // No molecular model is needed to catch a bundle that ignores this attribute.
