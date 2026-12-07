@@ -55,7 +55,7 @@ export function connectViewerWindow(popup, structure, { onReady, onClose }) {
 
     // Install the listener before loading the page so a fast popup cannot miss the handshake.
     window.addEventListener('message', connect);
-    popup.location.replace('/viewer-window.html');
+    popup.location.replace('/viewer-window');
     return {
         sendState(nextState) {
             state = nextState;

@@ -111,24 +111,26 @@ test('the undocked window exchanges viewer messages and restores the inline view
   const opened = page.waitForEvent('popup');
   await page.getByRole('button', { name: 'Undock 3D viewer' }).click();
   const popup = await opened;
-  const message = popup.locator('#message');
-  const readMessage = async () => JSON.parse(await message.textContent() || 'null');
-  await expect.poll(readMessage).toMatchObject({
-    type: 'state', proteinAccession: 'P0A9P4', structureId: 'AF-P0A9P4-F1',
-    experimentId: mockProteinExperimentIDs[0], activeSiteRanges: [{ start: 120, end: 125 }],
-  });
+  const detached = popup.locator('nightingale-structure');
+  await expect(detached).toHaveAttribute('protein-accession', 'P0A9P4');
+  await expect(detached).toHaveAttribute('structure-id', 'AF-P0A9P4-F1');
+  await expect(detached).toHaveAttribute('active-site-ranges', '[{"start":120,"end":125}]');
+  await expect(detached.locator('canvas')).toBeVisible();
   await expect(structure).toBeHidden();
-  await expect(popup.locator('canvas')).toHaveCount(0);
   await page.getByRole('button', { name: 'Malate 25 mM' }).click();
-  await expect.poll(readMessage).toMatchObject({ experimentId: mockProteinExperimentIDs[1] });
+  await expect.poll(() => getStructureLipScoreAt(detached, 0)).toBe(2.2);
+  await page.getByRole('checkbox', { name: 'pLDDT', exact: true }).check();
+  await expect(detached).toHaveAttribute('color-by', 'plddt');
+  await page.getByRole('checkbox', { name: 'Active site', exact: true }).uncheck();
+  await expect(detached).toHaveAttribute('active-site-ranges', '[]');
 
   await page.locator('nightingale-manager').evaluate(manager => {
     manager.dispatchEvent(new CustomEvent('change', { detail: { highlight: '10:10' } }));
   });
-  await expect.poll(readMessage).toMatchObject({ type: 'highlight', value: '10:10' });
-  await popup.evaluate(() => {
-    document.dispatchEvent(new CustomEvent('change', { detail: { highlight: '12:12' } }));
-    document.dispatchEvent(new CustomEvent('plddt-change', { detail: {
+  await expect(detached).toHaveAttribute('highlight', '10:10');
+  await detached.evaluate(element => {
+    element.updateHighlight([{ chain: 'A', position: 12 }]);
+    element.dispatchEvent(new CustomEvent('plddt-change', { detail: {
       proteinAccession: 'P0A9P4', structureId: 'AF-P0A9P4-F1', scores: [{ position: 7, score: 88 }],
     } }));
   });
@@ -157,10 +159,10 @@ test('the undocked viewer stays inline after a blocked click and until a retry c
   await expect(page.getByRole('status')).toContainText('Allow pop-ups for this site');
   await expect(structure).toBeVisible();
 
-  // Hold the popup script so the window exists but cannot start its handshake.
+  // Hold the popup page so the window exists but cannot start its handshake.
   let releaseScript;
   const scriptGate = new Promise(resolve => { releaseScript = resolve; });
-  await context.route('**/viewer-window.js', async route => {
+  await context.route('**/viewer-window', async route => {
     await scriptGate;
     await route.continue();
   });
@@ -174,7 +176,7 @@ test('the undocked viewer stays inline after a blocked click and until a retry c
   } finally {
     releaseScript();
   }
-  await expect(popup.locator('#message')).toContainText('P0A9P4');
+  await expect(popup.locator('nightingale-structure')).toHaveAttribute('protein-accession', 'P0A9P4');
   await expect(structure).toBeHidden();
   await popup.close();
   await expect(structure).toBeVisible();

@@ -1,12 +1,13 @@
 import React , { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter as Router, Route, Routes } from 'react-router-dom';
+import { BrowserRouter as Router, Route, Routes, useLocation } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 
 
 import Home from './components/Home';
 import ProteinSearch from './components/Search';
 import ProteinVisualization from './components/ProteinView';
+import ViewerPopup from './components/ViewerPopup';
 import ExperimentInfo from './components/ExperimentView';
 import ExperimentsOverview from './components/ExperimentsOverview';
 import Impressum from './components/Impressum';
@@ -33,6 +34,7 @@ const root = createRoot(document.getElementById("root"));
 const NotFound = () => <div>Page not found.</div>;
 
 const App = () => {
+  const { pathname } = useLocation();
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     return localStorage.getItem('isAuthenticated') === 'true';
   });
@@ -76,6 +78,8 @@ const App = () => {
       <LegalLinks />
     </div>;
   }
+
+  if (pathname === '/viewer-window') return <ViewerPopup />;
 
   return (
     <div>
@@ -137,6 +141,6 @@ const App = () => {
 
 root.render(
   <Router>
-    <App /> 
+    <App />
   </Router>
 );
