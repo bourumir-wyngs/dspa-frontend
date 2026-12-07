@@ -101,6 +101,44 @@ test('renders the protein sequence and structural barcode viewer', async ({ page
   await expect.poll(() => getStructureLipScoreAt(structure, 149)).toBe(-2.5);
 });
 
+test('the undocked window exchanges viewer messages and restores the inline viewer', async ({ page }) => {
+  await login(page);
+  await page.goto('/visualize/P0A9P4');
+  const structure = page.locator('nightingale-structure');
+  await expect(structure).toHaveAttribute('structure-id', 'AF-P0A9P4-F1');
+  await removeWebpackDevOverlay(page);
+
+  const opened = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'Undock 3D viewer' }).click();
+  const popup = await opened;
+  const message = popup.locator('#message');
+  const readMessage = async () => JSON.parse(await message.textContent() || 'null');
+  await expect.poll(readMessage).toMatchObject({
+    type: 'state', proteinAccession: 'P0A9P4', structureId: 'AF-P0A9P4-F1',
+    experimentId: mockProteinExperimentIDs[0], activeSiteRanges: [{ start: 120, end: 125 }],
+  });
+  await expect(structure).toBeHidden();
+  await expect(popup.locator('canvas')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Malate 25 mM' }).click();
+  await expect.poll(readMessage).toMatchObject({ experimentId: mockProteinExperimentIDs[1] });
+
+  await page.locator('nightingale-manager').evaluate(manager => {
+    manager.dispatchEvent(new CustomEvent('change', { detail: { highlight: '10:10' } }));
+  });
+  await expect.poll(readMessage).toMatchObject({ type: 'highlight', value: '10:10' });
+  await popup.evaluate(() => {
+    document.dispatchEvent(new CustomEvent('change', { detail: { highlight: '12:12' } }));
+    document.dispatchEvent(new CustomEvent('plddt-change', { detail: {
+      proteinAccession: 'P0A9P4', structureId: 'AF-P0A9P4-F1', scores: [{ position: 7, score: 88 }],
+    } }));
+  });
+  await expect(page.locator('nightingale-sequence#sequence')).toHaveAttribute('highlight', '12:12');
+  const confidenceTrack = page.locator('[heatmap-id="seq-heatmap-plddt"]');
+  await expect.poll(() => confidenceTrack.evaluate(el => el.heatmapData?.[6]?.score)).toBe(88);
+  await popup.close();
+  await expect(structure).toBeVisible();
+});
+
 test('the compiled structure component parses active-site ranges and follows its checkbox', async ({ page }) => {
   // Keep the real custom element and its Lit lifecycle; only external data is mocked.
   // No molecular model is needed to catch a bundle that ignores this attribute.

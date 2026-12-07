@@ -11,6 +11,7 @@ import "@dspa-nightingale/nightingale-structure";
 import { LIP_SCALE as LIP_COLOR_SCALE } from "@dspa-nightingale/nightingale-structure";
 import "@dspa-nightingale/nightingale-track";
 import WoodsPlot from './WoodsPlot.jsx';
+import { connectViewerWindow } from './viewerWindow';
 import { createPlddtHeatmapDataset, getPlddtScoreColor, getPlddtTooltip, PLDDT_CONFIDENCE_SCALE } from './plddt';
 
 
@@ -508,6 +509,7 @@ const NightingaleComponent = ({
     const siteRef = useRef(null);
     const structureRef = useRef(null);
     const [viewerWindow, setViewerWindow] = useState(null);
+    const viewerConnection = useRef(null);
 
     const undockViewer = () => {
         const popup = window.open('', '_blank', 'popup,width=1000,height=800');
@@ -520,10 +522,10 @@ const NightingaleComponent = ({
 
         const restoreViewer = () => setViewerWindow(null);
         const closePopup = () => viewerWindow.close();
-        // Leaving the popup restores the viewer. Leaving the main page closes the popup.
-        viewerWindow.addEventListener('pagehide', restoreViewer);
+        const connection = connectViewerWindow(viewerWindow, structureRef.current, restoreViewer);
+        viewerConnection.current = connection;
         window.addEventListener('pagehide', closePopup);
-        // Closing an untouched about:blank window can skip page lifecycle events.
+        // Also catch a close before the popup finishes connecting.
         const closeCheck = window.setInterval(() => {
             if (viewerWindow.closed) restoreViewer();
         }, 500);
@@ -532,7 +534,8 @@ const NightingaleComponent = ({
         return () => {
             window.clearInterval(closeCheck);
             window.removeEventListener('pagehide', closePopup);
-            viewerWindow.removeEventListener('pagehide', restoreViewer);
+            connection.disconnect();
+            viewerConnection.current = null;
             if (!viewerWindow.closed) closePopup();
         };
     }, [viewerWindow]);
@@ -634,6 +637,20 @@ const NightingaleComponent = ({
     const [plddtData, setPlddtData] = useState(null);
 
     const proteinName = proteinData.proteinName;
+    useEffect(() => {
+        viewerConnection.current?.sendState({
+            proteinAccession: proteinName,
+            structureId: selectedPdbId,
+            experimentId: selectedExperiment,
+            lipScores: JSON.parse(lipscoreString),
+            colorBy: colorByPlddt ? 'plddt' : 'lip',
+            highlightColor: '#FF6699',
+            highlightActiveSite,
+            activeSiteRanges: highlightActiveSite ? JSON.parse(activeSiteRangesString) : [],
+        });
+    }, [viewerWindow, proteinName, selectedPdbId, selectedExperiment, lipscoreString,
+        colorByPlddt, highlightActiveSite, activeSiteRangesString]);
+
     const shouldSplitHeatmap = Boolean(masterCondition);
     const currentPlddtScores = plddtData?.proteinAccession === proteinName
         && plddtData?.structureId === selectedPdbId ? plddtData.scores : null;
