@@ -507,6 +507,35 @@ const NightingaleComponent = ({
     const coiledCoilRef = useRef(null);
     const siteRef = useRef(null);
     const structureRef = useRef(null);
+    const [viewerWindow, setViewerWindow] = useState(null);
+
+    const undockViewer = () => {
+        const popup = window.open('', '_blank', 'popup,width=1000,height=800');
+        // Keep the inline viewer visible if the browser blocks the popup.
+        if (popup) setViewerWindow(popup);
+    };
+
+    useEffect(() => {
+        if (!viewerWindow) return undefined;
+
+        const restoreViewer = () => setViewerWindow(null);
+        const closePopup = () => viewerWindow.close();
+        // Leaving the popup restores the viewer. Leaving the main page closes the popup.
+        viewerWindow.addEventListener('pagehide', restoreViewer);
+        window.addEventListener('pagehide', closePopup);
+        // Closing an untouched about:blank window can skip page lifecycle events.
+        const closeCheck = window.setInterval(() => {
+            if (viewerWindow.closed) restoreViewer();
+        }, 500);
+
+        // React runs this cleanup when the popup handle changes or the component unmounts.
+        return () => {
+            window.clearInterval(closeCheck);
+            window.removeEventListener('pagehide', closePopup);
+            viewerWindow.removeEventListener('pagehide', restoreViewer);
+            if (!viewerWindow.closed) closePopup();
+        };
+    }, [viewerWindow]);
 
     const mappedFeatures = useMemo(() => (
         (proteinData.featuresData?.features || []).flatMap(feature => {
@@ -1241,8 +1270,17 @@ const NightingaleComponent = ({
             {/* Nightingale Manager with Table of Tracks */}
             <nightingale-manager>
                 <div id="tooltip" className="tooltip"></div>
-                <div style={{ width: '100%', overflow: 'hidden' }}>
+                {/* Hiding the wrapper keeps Mol* mounted with its loaded model and camera state. */}
+                <div hidden={Boolean(viewerWindow)} style={{ position: 'relative', width: '100%', overflow: 'hidden' }}>
                     <nightingale-structure ref={structureRef} style={{ display: 'block', width: '100%' }} />
+                    <button
+                        type="button"
+                        onClick={undockViewer}
+                        aria-label="Undock 3D viewer"
+                        style={{ position: 'absolute', top: '1rem', right: '1rem', zIndex: 1 }}
+                    >
+                        Undock
+                    </button>
                 </div>
                 <table style={{ width: '100%', tableLayout: 'fixed' }}>
                     <tbody>
